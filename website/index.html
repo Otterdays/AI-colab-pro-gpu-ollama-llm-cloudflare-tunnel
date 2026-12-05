@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Caveling on Colab: which machine should I pick?</title>
+<style>
+  :root {
+    --bg: #0f1115; --panel: #171a21; --panel2: #1d212a; --line: #2a2f3a;
+    --text: #e8eaee; --muted: #9aa3b2; --accent: #7cc4ff; --good: #6ee7a8; --warn: #ffd36e; --bad: #ff8a8a;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 1080px; margin: 0 auto; padding: 40px 20px 80px; }
+  h1 { font-size: 2rem; line-height: 1.2; margin: 0 0 8px; }
+  h2 { font-size: 1.35rem; margin: 48px 0 12px; }
+  h3 { font-size: 1.05rem; margin: 0 0 6px; }
+  p { margin: 0 0 12px; }
+  a { color: var(--accent); }
+  code { background: var(--panel2); padding: 1px 6px; border-radius: 4px; font-size: .9em; }
+  .updated { color: var(--muted); font-size: .95rem; }
+  .lede { font-size: 1.1rem; color: #cfd5df; max-width: 760px; }
+  .grid { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 16px 18px; }
+  .card.pick { border-color: var(--good); }
+  .muted { color: var(--muted); }
+  .small { font-size: .9rem; }
+  .tag { display: inline-block; font-size: .75rem; font-weight: 600; padding: 2px 8px; border-radius: 99px; margin-right: 6px; vertical-align: middle; }
+  .tag.measured { background: #12382a; color: var(--good); }
+  .tag.estimate { background: #3a3214; color: var(--warn); }
+  .tag.no { background: #3d1c1c; color: var(--bad); }
+  .tag.locked { background: #2a2f3a; color: var(--muted); }
+  .stat { display: flex; justify-content: space-between; border-top: 1px solid var(--line); padding: 6px 0; font-size: .93rem; }
+  .stat span:first-child { color: var(--muted); }
+  .verdict { margin-top: 10px; font-size: .95rem; }
+  table { width: 100%; border-collapse: collapse; font-size: .92rem; }
+  th, td { text-align: left; padding: 9px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; background: var(--panel); position: sticky; top: 0; }
+  .tablewrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 12px; }
+  .eli { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
+  .eli div { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; }
+  .eli strong { color: var(--accent); }
+  ol li { margin-bottom: 6px; }
+  .chart { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 16px 18px; }
+  .chart h3 { margin-bottom: 2px; }
+  .chart p { font-size: .88rem; color: var(--muted); margin-bottom: 8px; }
+  .chart svg { width: 100%; height: auto; display: block; }
+  .charts { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(440px, 1fr)); }
+  .legend { display: flex; gap: 16px; font-size: .85rem; color: var(--muted); margin: 6px 0 14px; flex-wrap: wrap; }
+  .legend i { display: inline-block; width: 14px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: middle; }
+  .flow svg { width: 100%; height: auto; max-width: 900px; }
+  @media (max-width: 520px) { .charts { grid-template-columns: 1fr; } }
+  footer { margin-top: 56px; color: var(--muted); font-size: .85rem; }
+</style>
+</head>
+<body>
+<main>
+
+<h1>Caveling on Colab: which machine should I pick?</h1>
+<p class="updated">Info updated <strong>December 5, 2026</strong>. Numbers marked <span class="tag measured">measured</span> come from our own tests. <span class="tag estimate">estimate</span> means an educated guess.</p>
+<p class="lede">You rent a powerful computer from Google Colab, run an AI coding model on it, and use it from your laptop like it's local. This page covers every machine Colab offers, what each one costs, and how well our model, Caveling-2-Mini, should run on it.</p>
+
+<h2>The 30-second version</h2>
+<div class="grid">
+  <div class="card pick">
+    <h3>Best everyday pick: L4</h3>
+    <p class="small">Cheap (~2.7 units/hr). The 3-bit Caveling fits with a massive 393K context, types ~50 tok/s and reads prompts ~4× faster than a T4. The catch: sometimes Colab has none free.</p>
+  </div>
+  <div class="card">
+    <h3>Budget backup: T4</h3>
+    <p class="small">Almost always available and the cheapest GPU. It works, but it reads big prompts slowly (~10 min for 100K tokens).</p>
+  </div>
+  <div class="card">
+    <h3>Splurge: A100 / G4</h3>
+    <p class="small">Much faster, but they burn your units 4–5× quicker. Good for a short, intense session.</p>
+  </div>
+  <div class="card">
+    <h3>TPUs: different model</h3>
+    <p class="small">Great value, but Caveling can't run on them today. They need a different kind of model and software.</p>
+  </div>
+</div>
+
+
+<h2>The picture version</h2>
+<div class="legend">
+  <span><i style="background:var(--good)"></i>Measured by us</span>
+  <span><i style="background:repeating-linear-gradient(45deg,var(--warn) 0 3px,#3a3214 3px 6px)"></i>Estimate</span>
+  <span><i style="background:var(--line)"></i>Can't run Caveling</span>
+</div>
+<div class="charts">
+  <div class="chart"><h3>How long 200 units last</h3><p>Hours of runtime per month. Longer bar = more sessions.</p><div id="c-hours"></div></div>
+  <div class="chart"><h3>Time to read a 100K-token prompt</h3><p>The wait before the first word of the answer. Shorter bar = better.</p><div id="c-prefill"></div></div>
+  <div class="chart"><h3>Typing speed</h3><p>Tokens per second once it starts answering. Longer bar = snappier. ~30+ feels good.</p><div id="c-decode"></div></div>
+  <div class="chart"><h3>Does it fit? GPU memory</h3><p>Blue = the model. Green = free space for context (how much of your project it can see).</p><div id="c-fit"></div></div>
+</div>
+
+<h2>Jargon, explained like you're new</h2>
+<div class="eli">
+  <div><strong>Compute units</strong>: Colab's arcade tokens. You get ~200 a month. Each machine eats a set number per hour, even while idle. <em>Always delete the runtime when you're done.</em></div>
+  <div><strong>VRAM</strong>: the GPU's desk space. The model has to fit on the desk, and whatever space is left holds what it's reading.</div>
+  <div><strong>Context</strong>: how much the AI can keep in mind at once. 120K tokens is roughly a medium game codebase. More context lets it see more of your project.</div>
+  <div><strong>Tokens</strong>: word-pieces. About 4 characters of English, fewer for code. 100K tokens ≈ 300–400 KB of code.</div>
+  <div><strong>Prefill (reading speed)</strong>: how fast it reads your prompt and files before answering. This is what makes a big first question feel slow.</div>
+  <div><strong>Decode (typing speed)</strong>: how fast it writes the answer once it starts. Around 30+ tok/s feels snappy.</div>
+  <div><strong>Quantization (3-bit, 4-bit…)</strong>: compressing the model to fit smaller GPUs. Fewer bits means smaller and a little dumber. 4-bit is the usual sweet spot.</div>
+  <div><strong>Tunnel</strong>: a temporary public web address that connects your laptop to the Colab machine. It changes every session and has no password, so keep it private.</div>
+</div>
+
+<h2>Meet the model: Caveling-2-Mini</h2>
+<div class="grid">
+  <div class="card">
+    <h3>What it is</h3>
+    <p class="small">A tuned version of Thinking Machines' Inkling-2-Mini that "overthinks less". According to its makers it gives the same accuracy with ~40% fewer thinking tokens, so answers arrive faster. It reads text and images, and it can use tools, which agents need.</p>
+    <p class="small"><a href="https://huggingface.co/caveman-so/caveling-2-mini">Model page on Hugging Face</a></p>
+  </div>
+  <div class="card">
+    <h3>Specs</h3>
+    <div class="stat"><span>Size</span><span>26.4B total, ~3.4B active per word</span></div>
+    <div class="stat"><span>Type</span><span>Looped mixture-of-experts</span></div>
+    <div class="stat"><span>Max context</span><span>1M tokens (native)</span></div>
+    <div class="stat"><span>Memory per token of context</span><span>~7 KB (tiny)</span></div>
+    <div class="stat"><span>Inputs</span><span>Text, images, tool calls</span></div>
+    <div class="stat"><span>License</span><span>Apache-2.0</span></div>
+  </div>
+  <div class="card">
+    <h3>Downloadable versions</h3>
+    <div class="stat"><span>3-bit <code>IQ3_S</code></span><span>11.6 GB · T4 120K / L4 393K ctx</span></div>
+    <div class="stat"><span>4-bit <code>Q4_K_M</code></span><span>18.4 GB · L4 131K ctx</span></div>
+    <div class="stat"><span>4-bit <code>NVFP4</code></span><span>18.2 GB · best on G4</span></div>
+    <div class="stat"><span>Original weights</span><span>20.2 GB · for vLLM</span></div>
+    <p class="small muted" style="margin-top:8px">Why the context can be so big: only 4 of its 24 layers remember the whole conversation. The rest only look at the last ~1,000 tokens.</p>
+  </div>
+</div>
+
+<h2>Every Colab machine, side by side</h2>
+<p class="muted small">"Hours on 200 units" assumes you do nothing else with your units. "Reads 100K tokens" is how long a big first prompt takes before the answer starts.</p>
+<div class="tablewrap">
+<table>
+  <thead>
+    <tr><th>Machine</th><th>Memory</th><th>Units / hr</th><th>Hours on 200 units</th><th>Caveling version</th><th>Context</th><th>Typing speed</th><th>Reads 100K tokens</th><th>Verdict</th></tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><strong>CPU only</strong></td><td>~13–51 GB RAM, no GPU</td><td>very low</td><td>lots</td>
+      <td>3-bit</td><td>—</td><td>~1–3 tok/s</td><td>hours</td>
+      <td><span class="tag no">no</span>Far too slow for real use.</td>
+    </tr>
+    <tr>
+      <td><strong>T4</strong></td><td>15 GB GPU · 51 GB RAM</td><td>~2.2 <span class="tag measured">measured</span></td><td>~90</td>
+      <td>3-bit <code>IQ3_S</code></td><td>120K <span class="tag measured">measured</span></td><td>~31 tok/s <span class="tag measured">measured</span><br><span class="muted small">~15 at 110K deep</span></td><td>~10 min <span class="tag measured">measured</span></td>
+      <td>Works and cheap, but long prompts are slow.</td>
+    </tr>
+    <tr id="row-l4">
+      <td><strong>L4</strong></td><td>22.5 GB GPU · 53 GB RAM</td><td>~2.7 <span class="tag measured">measured</span></td><td>~73</td>
+      <td>3-bit <code>IQ3_S</code><br><span class="muted small">4-bit: only 131K ctx</span></td><td data-l4="ctx"><strong>393K</strong> <span class="tag measured">measured</span></td><td data-l4="decode">~50 tok/s <span class="tag measured">measured</span><br><span class="muted small">~39 at 43K deep</span></td><td data-l4="prefill">~2–3 min <span class="tag estimate">estimate</span><br><span class="muted small">754 tok/s at 43K <span class="tag measured">measured</span></span></td>
+      <td><span class="tag measured">pick</span>Best value. Not always available.</td>
+    </tr>
+    <tr>
+      <td><strong>A100</strong></td><td>40 or 80 GB GPU</td><td>~10.5–15 <span class="tag estimate">estimate</span></td><td>~13–19</td>
+      <td>4-bit or 8-bit</td><td>up to 1M <span class="tag estimate">estimate</span></td><td>~80–120 tok/s <span class="tag estimate">estimate</span></td><td>~30–60 s <span class="tag estimate">estimate</span></td>
+      <td>Fast, but expensive. Use for short power sessions.</td>
+    </tr>
+    <tr>
+      <td><strong>G4</strong> (RTX PRO 6000)</td><td>96 GB GPU</td><td>unknown</td><td>~12–25 <span class="tag estimate">estimate</span></td>
+      <td>4-bit <code>NVFP4</code> (native)</td><td>up to 1M <span class="tag estimate">estimate</span></td><td>~100–150 tok/s <span class="tag estimate">estimate</span></td><td>~20–40 s <span class="tag estimate">estimate</span></td>
+      <td>The card Caveling was tuned on. Check the rate before a long session.</td>
+    </tr>
+    <tr>
+      <td><strong>H100</strong></td><td>80 GB GPU</td><td>—</td><td>—</td>
+      <td>—</td><td>—</td><td>—</td><td>—</td>
+      <td><span class="tag locked">locked</span>Needs the Google AI Ultra plan.</td>
+    </tr>
+    <tr>
+      <td><strong>TPU v5e-1</strong></td><td>16 GB</td><td>~2.9 <span class="tag estimate">estimate</span></td><td>~68</td>
+      <td>can't run</td><td>—</td><td>—</td><td>—</td>
+      <td><span class="tag no">no Caveling</span>TPUs need different software (vLLM-TPU), and Caveling isn't supported there yet.</td>
+    </tr>
+    <tr>
+      <td><strong>TPU v6e-1</strong></td><td>32 GB</td><td>~4.1 <span class="tag estimate">estimate</span></td><td>~49</td>
+      <td>can't run</td><td>—</td><td>—</td><td>—</td>
+      <td><span class="tag no">no Caveling</span>Great value for <em>other</em> models (Gemma 4, Qwen3.5). Reads huge prompts in seconds.</td>
+    </tr>
+  </tbody>
+</table>
+</div>
+
+<h2>How you actually use it</h2>
+<div class="flow card" style="margin-bottom:16px">
+<svg viewBox="0 0 900 170" role="img" aria-label="Your laptop talks to a tunnel address, which forwards to the Colab GPU running Caveling">
+  <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#7cc4ff"/></marker></defs>
+  <g font-family="system-ui,sans-serif" text-anchor="middle">
+    <rect x="10" y="35" width="210" height="100" rx="14" fill="#1d212a" stroke="#2a2f3a"/>
+    <text x="115" y="72" fill="#e8eaee" font-size="18" font-weight="600">💻 Your laptop</text>
+    <text x="115" y="98" fill="#9aa3b2" font-size="13">OpenCode · T3 Code</text>
+    <text x="115" y="117" fill="#9aa3b2" font-size="13">Hermes · chat.py</text>
+    <rect x="345" y="35" width="210" height="100" rx="14" fill="#1d212a" stroke="#2a2f3a"/>
+    <text x="450" y="72" fill="#e8eaee" font-size="18" font-weight="600">🌐 Tunnel</text>
+    <text x="450" y="98" fill="#9aa3b2" font-size="13">random .trycloudflare.com</text>
+    <text x="450" y="117" fill="#9aa3b2" font-size="13">new every session, no password</text>
+    <rect x="680" y="35" width="210" height="100" rx="14" fill="#12382a" stroke="#6ee7a8"/>
+    <text x="785" y="72" fill="#e8eaee" font-size="18" font-weight="600">⚡ Colab GPU</text>
+    <text x="785" y="98" fill="#9aa3b2" font-size="13">Ollama + Caveling</text>
+    <text x="785" y="117" fill="#9aa3b2" font-size="13">burns units while on</text>
+    <line x1="225" y1="78" x2="338" y2="78" stroke="#7cc4ff" stroke-width="2.5" marker-end="url(#ar)"/>
+    <line x1="560" y1="78" x2="673" y2="78" stroke="#7cc4ff" stroke-width="2.5" marker-end="url(#ar)"/>
+    <line x1="673" y1="100" x2="566" y2="100" stroke="#6ee7a8" stroke-width="2.5" stroke-dasharray="5 4" marker-end="url(#ar)"/>
+    <line x1="338" y1="100" x2="231" y2="100" stroke="#6ee7a8" stroke-width="2.5" stroke-dasharray="5 4" marker-end="url(#ar)"/>
+    <text x="281" y="66" fill="#7cc4ff" font-size="12">your question</text>
+    <text x="616" y="125" fill="#6ee7a8" font-size="12">streamed answer</text>
+  </g>
+</svg>
+</div>
+<ol>
+  <li><strong>Pick a machine in Colab</strong> (<em>Runtime → Change runtime type</em>), then click <strong>Connect</strong>. Check it really gave you that machine. Colab quietly swaps in a T4 when it runs out.</li>
+  <li><strong>Run the setup.</strong> One script installs everything, downloads Caveling, picks the biggest context that fits, and prints a web address.</li>
+  <li><strong>Point your laptop at that address.</strong> One command (<code>python3 scripts/use_tunnel.py &lt;address&gt;</code>) updates every tool at once.</li>
+  <li><strong>Code.</strong> Chat in the terminal, or use it inside your coding tools (below).</li>
+  <li><strong>When done:</strong> <em>Runtime → Disconnect and delete runtime</em>. Otherwise it keeps eating units.</li>
+</ol>
+
+<h2>Plug it into your coding tools</h2>
+<div class="grid">
+  <div class="card"><h3>OpenCode</h3><p class="small">Appears as model <code>colab/caveling-2-mini</code>. Pick it with <code>/models</code>.</p></div>
+  <div class="card"><h3>T3 Code</h3><p class="small">Choose <strong>OpenCode</strong> as the agent, then the <code>colab/caveling-2-mini</code> model. It uses OpenCode's setup.</p></div>
+  <div class="card"><h3>Hermes Agent</h3><p class="small">Start with <code>hermes chat --model caveling</code>, or switch inside a chat with <code>/model caveling</code>.</p></div>
+  <div class="card"><h3>Anything "OpenAI-compatible"</h3><p class="small">Base URL: <code>&lt;address&gt;/v1</code>. API key: anything. Model: <code>caveling-2-mini</code>.</p></div>
+</div>
+<p class="muted small" style="margin-top:12px">Heads-up: coding agents send a big hidden instruction block with every message, so the very first reply of a session takes a while. Later replies reuse it and are much quicker.</p>
+
+<footer>
+  Part of the <code>colab-local-llm</code> project. Full technical notes live in <code>AGENTS.md</code>, <code>docs/MODELS.md</code> and <code>docs/DISCOVERY.md</code>. Last updated December 5, 2026.
+</footer>
+</main>
+<script>
+// One place for the numbers. kind: m = measured, e = estimate, x = can't run.
+const DATA = [
+  {n:"T4",        hours:92, hk:"m", read:10,   rk:"m", rl:"~10 min", tok:31,  tk:"m", vram:15,   model:11.6},
+  {n:"L4",        hours:73, hk:"m", read:2.5,  rk:"e", rl:"~2–3 min", tok:50, tk:"m", vram:22.5, model:11.6},
+  {n:"A100 80",   hours:15, hk:"e", read:0.75, rk:"e", rl:"~45 s",  tok:100, tk:"e", vram:80,   model:18.4},
+  {n:"G4",        hours:18, hk:"e", read:0.5,  rk:"e", rl:"~30 s",  tok:125, tk:"e", vram:96,   model:18.2},
+  {n:"TPU v5e-1", hours:68, hk:"x", read:null, rk:"x", tok:null, tk:"x", vram:16, model:null},
+  {n:"TPU v6e-1", hours:49, hk:"x", read:null, rk:"x", tok:null, tk:"x", vram:32, model:null},
+];
+const C = {m:"#6ee7a8", e:"url(#stripe)", x:"#2a2f3a"};
+const defs = '<defs><pattern id="stripe" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="8" height="8" fill="#3a3214"/><rect width="4" height="8" fill="#ffd36e"/></pattern></defs>';
+function bars(id, key, kindKey, max, fmt, rows=DATA) {
+  const W=440, L=90, R=70, H=30, pad=8, h=rows.length*H+pad*2;
+  let g = "";
+  rows.forEach((d,i)=>{
+    const y=pad+i*H, v=d[key], k=d[kindKey];
+    g += `<text x="${L-10}" y="${y+19}" fill="#e8eaee" font-size="13" text-anchor="end">${d.n}</text>`;
+    g += `<rect x="${L}" y="${y+5}" width="${W-L-R}" height="20" rx="4" fill="#1d212a"/>`;
+    if (v==null) { g += `<text x="${L+8}" y="${y+19}" fill="#9aa3b2" font-size="12">no Caveling on TPU</text>`; return; }
+    const w=Math.max(3,(W-L-R)*Math.min(v,max)/max);
+    g += `<rect x="${L}" y="${y+5}" width="${w}" height="20" rx="4" fill="${C[k]}"/>`;
+    g += `<text x="${L+w+6}" y="${y+19}" fill="#e8eaee" font-size="12">${fmt(d)}</text>`;
+  });
+  document.getElementById(id).innerHTML = `<svg viewBox="0 0 ${W} ${h}" font-family="system-ui,sans-serif">${defs}${g}</svg>`;
+}
+bars("c-hours","hours","hk",100,d=>`~${d.hours} h`);
+bars("c-prefill","read","rk",10,d=>d.rl);
+bars("c-decode","tok","tk",130,d=>`~${d.tok} tok/s`);
+(function fit(){
+  const rows=DATA, W=440, L=90, R=10, H=30, pad=8, max=96, h=rows.length*H+pad*2+18;
+  let g="";
+  rows.forEach((d,i)=>{
+    const y=pad+i*H, sc=(W-L-R)/max;
+    g += `<text x="${L-10}" y="${y+19}" fill="#e8eaee" font-size="13" text-anchor="end">${d.n}</text>`;
+    g += `<rect x="${L}" y="${y+5}" width="${d.vram*sc}" height="20" rx="4" fill="#12382a" stroke="#6ee7a8" stroke-opacity=".5"/>`;
+    if (d.model) {
+      g += `<rect x="${L}" y="${y+5}" width="${d.model*sc}" height="20" rx="4" fill="#7cc4ff"/>`;
+      g += `<text x="${L+d.vram*sc+6 > W-60 ? L+d.model*sc+6 : L+d.vram*sc+6}" y="${y+19}" fill="#e8eaee" font-size="12">${d.vram} GB</text>`;
+    } else g += `<text x="${L+d.vram*sc+6}" y="${y+19}" fill="#9aa3b2" font-size="12">${d.vram} GB · TPU</text>`;
+  });
+  g += `<text x="${L}" y="${h-4}" fill="#9aa3b2" font-size="11">0 GB</text><text x="${W-R}" y="${h-4}" fill="#9aa3b2" font-size="11" text-anchor="end">96 GB</text>`;
+  document.getElementById("c-fit").innerHTML = `<svg viewBox="0 0 ${W} ${h}" font-family="system-ui,sans-serif">${g}</svg>`;
+})();
+</script>
+</body>
+</html>

@@ -22,6 +22,7 @@ import http.client
 import json
 import os
 import queue
+import socket
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -88,10 +89,11 @@ class Relay(BaseHTTPRequestHandler):
             ctype, filler = "application/json", b" "
 
         q: queue.Queue = queue.Queue()
+        up: dict = {}
 
         def worker() -> None:
             try:
-                conn = http.client.HTTPConnection(UPSTREAM_HOST, UPSTREAM_PORT, timeout=3600)
+                conn = up["conn"] = http.client.HTTPConnection(UPSTREAM_HOST, UPSTREAM_PORT, timeout=3600)
                 conn.request("POST", self.path, body=body, headers=self._fwd_headers())
                 resp = conn.getresponse()
                 while True:
@@ -105,23 +107,35 @@ class Relay(BaseHTTPRequestHandler):
             q.put(None)
 
         threading.Thread(target=worker, daemon=True).start()
-        self.send_response(200)
-        self.send_header("Content-Type", ctype)
-        self.send_header("Cache-Control", "no-cache")
-        self.send_header("Transfer-Encoding", "chunked")
-        self.end_headers()
-        self._chunk(filler)
-        while True:
-            try:
-                data = q.get(timeout=KEEPALIVE_SECS)
-            except queue.Empty:
-                self._chunk(filler)
-                continue
-            if data is None:
-                break
-            self._chunk(data)
-        self.wfile.write(b"0\r\n\r\n")
-        self.wfile.flush()
+        try:
+            self.send_response(200)
+            self.send_header("Content-Type", ctype)
+            self.send_header("Cache-Control", "no-cache")
+            self.send_header("Transfer-Encoding", "chunked")
+            self.end_headers()
+            self._chunk(filler)
+            while True:
+                try:
+                    data = q.get(timeout=KEEPALIVE_SECS)
+                except queue.Empty:
+                    self._chunk(filler)
+                    continue
+                if data is None:
+                    break
+                self._chunk(data)
+            self.wfile.write(b"0\r\n\r\n")
+            self.wfile.flush()
+        except (BrokenPipeError, ConnectionResetError, OSError):
+            # Client hung up: drop the upstream socket so Ollama cancels the job
+            # instead of blocking the single slot with an orphaned prompt.
+            conn = up.get("conn")
+            if conn is not None and conn.sock is not None:
+                try:
+                    conn.sock.shutdown(socket.SHUT_RDWR)
+                except OSError:
+                    pass
+                conn.close()
+            raise
 
     def _handle(self) -> None:
         body = self._body()

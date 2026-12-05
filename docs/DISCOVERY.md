@@ -69,3 +69,19 @@ The runtime came up as a **Tesla T4** (15,360 MiB, ~51 GB RAM, ~2.17 units/hr) b
 - **Runtime → Change runtime type → L4 → Save** while a T4 was connected kept the T4. `nvidia-smi -L` still showed a Tesla T4 with Ollama loaded.
 - **Disconnect and delete runtime**, then **Reconnect (L4)**, showed the toast "The selected GPU type was not available. You are now connected to a T4." and allocated a new T4. **Colab falls back silently, so always verify the GPU.**
 - Added `scripts/colab_bootstrap.py` (one-cell setup for any runtime) and `current-process.md` (live status). Work is on hold while the user decides on hardware (L4 retry, A100, G4, or a v6e TPU test, which would need a non-Ollama stack).
+
+## 7. 2026-12-04: TPU `v6e-1` Credit-Efficiency Research & Hugging Face Model Sweeps
+- **TPU `v6e-1` (Trillium) findings:** Single-chip `v6e-1` provides **32 GB HBM**, **1,638 GB/s** bandwidth (~5.5× L4), and **918 TFLOPs BF16** (~14× T4) at ~**4.08 compute units/hr** (~49 hrs on 200 units). Unlike T4 (where 100K prompt eval takes ~10 min), `v6e-1` prefill for a 200K-token repo takes seconds. Requires **`vllm-tpu` / JAX** + BF16/FP8/INT8 safetensors (Ollama/GGUF/NVFP4 do not run on TPU) and ~1–3 min XLA compile warmup.
+- **Target context locked:** **150K–300K tokens (250K sweet spot)** — requires hybrid-attention (linear/sliding-window/MLA) models so KV cache fits cleanly inside 22.5–32 GB.
+- **Hugging Face Sweeps Completed:** Audited both **Recently created** and **Most recently updated** (`sort=modified` + Inference/App filters) models from Nov–Dec 2026, verifying exact repo IDs, update dates, KV architectures, and benchmarks. Cataloged all 22 models + prioritized **Track A (`v6e-1`)** and **Track B (NVIDIA GPU)** test queues in `docs/MODELS.md`.
+
+## 7. L4 Caveling (2026-12-05)
+- L4 obtained after allocation hang: page reload + Connect.
+- Q4_K_M (18.4 GB): probe 1M 47.2% / 786K 44.8% / 524K 86.9% / 393K 90.4% / 262K 93.5% / 196K 94.8% / 163K 93.7% / **131K 100%**. Decode 36.4 tok/s short, 30.6 @43K. Prefill 755 tok/s @42.8K.
+- 100K benchmark hung >13 min; Colab UI showed "Runtime disconnected" at the same time, but /api/ps over the tunnel kept answering. Cause unclear (frontend drop vs tunnel stream). Killed.
+- IQ3_S (11.6 GB), pulled/aliased over tunnel API: 524K 87.4% / **393K 100%**. Decode 49.5 tok/s short, 39.2 @43K. Prefill 754 tok/s @42.8K.
+- `use_tunnel.py` bug: live ctx lookup matched alias name only; /api/ps reports HF source name → fixed to take first loaded model.
+- **Relay orphan bug (fixed in repo, not yet on live runtime):** client hang-up left the relay's upstream connection open → Ollama kept prefilling the abandoned prompt, blocking the single slot (user's agent "hi" waited minutes; explains the "hung" 100K/200K runs). Fix: on client BrokenPipe/reset, shut down upstream socket so Ollama cancels. Verified locally with fake upstream (closed within ~20 s = next keepalive write).
+- **num_ctx 200K vs 393K (IQ3_S, L4, same 42.8K prompt):** prefill 752 vs 756 tok/s, decode 39.0 vs 38.8. No speed difference while 100% on GPU; changing num_ctx costs an ~8 s reload. Repeat prompt hit cache: 1.2 s.
+- Warm short reply: 0.9 s total, 50 tok/s.
+
