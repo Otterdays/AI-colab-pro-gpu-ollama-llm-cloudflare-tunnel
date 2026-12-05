@@ -4,14 +4,12 @@ Live state. Update on every change. Facts/rules → `AGENTS.md`. History → `do
 **Updated:** 2026-12-05
 
 ## State
-- **L4 RUNNING** (~2.73 units/hr). Caveling **IQ3_S** (alias `caveling-2-mini`), **ctx 393,216 @100% GPU** → 250K goal met. Tunnel live; `.env`, OpenCode, Hermes pointed via `scripts/use_tunnel.py`.
-- L4 bench IQ3_S: decode 49.5 tok/s short / 39 at 43K; prefill 754 tok/s @43K. Q4_K_M: 131K ctx, 36 tok/s, 755 prefill (kept on disk, not aliased).
-- 200K needle test: not done (runs blocked by relay orphan bug; relay fixed in repo, deploy on next runtime). 200K vs 393K num_ctx: same speed.
-- Colab page stuck "Connecting" since ~00:04, runtime + tunnel fine. Live relay is the OLD version: abandoned long prompts keep running server-side.
-- Colab UI showed "Runtime disconnected" ~00:04 but runtime/tunnel stayed up; swap to IQ3_S done over the tunnel API.
-- Next: Qwen4-35B-A3B via llama.cpp `llama-server` (IQ4_XS, `--n-cpu-moe`, q4_0 KV, 262K) on same L4, head-to-head vs Caveling.
-- **Delete the runtime when done.**
-- `website/index.html`: static ELI-noob guide (all Colab options, Caveling specs, SVG charts). Numbers live in its `DATA` array.
+- **PAUSED 2026-12-05 (user had to leave).** User approved Ornith 1.5 9B on `v6e-1`; runtime was still "Allocating", page reloaded, showed "Connect". Manage sessions checked afterwards: **no active sessions**. Notebook runtime type is now `v6e-1 TPU`. Nothing installed. Next: connect → confirm Python 3.12 + TPU → install `vllm-torchtpu` → serve `ornith-ai/Ornith-1.5-9B-NVFP4`, then 35B.
+- **No runtime running** (checked Manage sessions 2026-12-05: none). Old tunnel dead; `.env`/OpenCode/Hermes still point at it.
+- L4 re-connect on 2026-12-05 sat on "Allocating" for several minutes, then connected; deleted unused at user's request. After terminating, the open Colab tab auto-reconnects: reload it and check Manage sessions.
+- User now wants **Flint v1.1 on TPU `v6e-1`**, high throughput. **Flint does not run on TPU as published** (source read, not run): vLLM `FlintForCausalLM` asserts FlashInfer attention (CUDA); no Flint in `vllm-torchtpu`. NVFP4 checkpoint (22.9 GB) would fit 32 GB and TorchTPU has NVFP4 + attention-sink kernels, so a port is conceivable but is development work. User then leaned to Qwen on `v6e-1` and asked for a more capable one. **Agreed order:** first `ornith-ai/Ornith-1.5-9B-NVFP4`, then `ornith-ai/Ornith-1.5-35B-A3B-NVFP4` (https://huggingface.co/ornith-ai/Ornith-1.5-35B-A3B-NVFP4), then `nvidia/Qwen3.6-35B-A3B-NVFP4`, fallback `RedHatAI/Qwen3.5-9B-FP8-dynamic`.
+- Relay orphan-prompt fix still needs deploying on the next GPU runtime (notebook cell holds the OLD relay and runs Q4_K_M; don't rerun as is).
+- Previous L4 bench (IQ3_S): 393K ctx @100% GPU, decode 49.5 tok/s short / 39 at 43K, prefill 754 tok/s @43K.
 
 ## Why leaving T4
 Prompt eval ~175 tok/s on long prompts → fresh 100K prompt ≈ 10 min. Too slow for game dev.
@@ -47,3 +45,4 @@ Prompt eval ~175 tok/s on long prompts → fresh 100K prompt ≈ 10 min. Too slo
 - 2026-12-04 (later): Researched **TPU `v6e-1`** (`vllm-tpu`) as a top credit-efficiency path for **150K–300K (250K sweet spot)** coding context, and ran Hugging Face newly-created + recently-updated (`sort=modified` + App/Inference filters) sweeps. Built full 22-model catalog & TPU/GPU test queues in `docs/MODELS.md`.
 - 2026-12-05: L4 obtained (reload + Connect). Caveling Q4_K_M → 131K ctx, 755 tok/s prefill @43K, ~36 tok/s decode. Wired OpenCode/T3 Code/Hermes (`use_tunnel.py`). Built `website/`.
 - 2026-12-05: Swapped L4 to IQ3_S → 393K ctx @100% GPU, 49.5 tok/s decode.
+- 2026-12-05 (later): Flint-on-TPU check: not supported (see State). L4 attempt deleted unused.

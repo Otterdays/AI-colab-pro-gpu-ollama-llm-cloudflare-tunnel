@@ -85,3 +85,15 @@ The runtime came up as a **Tesla T4** (15,360 MiB, ~51 GB RAM, ~2.17 units/hr) b
 - **num_ctx 200K vs 393K (IQ3_S, L4, same 42.8K prompt):** prefill 752 vs 756 tok/s, decode 39.0 vs 38.8. No speed difference while 100% on GPU; changing num_ctx costs an ~8 s reload. Repeat prompt hit cache: 1.2 s.
 - Warm short reply: 0.9 s total, 50 tok/s.
 
+
+## 2026-12-05 — Flint v1.1 on TPU v6e-1 (source check, nothing run)
+- Sizes (HF): BF16 79.6 GB; `-nvfp4` 22.9 GB; `-int4` 25.1 GB (MLX format).
+- vLLM `vllm/models/flint/model.py` imports FlashInfer and asserts `isinstance(impl, FlashInferImpl)`; ops are CUDA CuTe kernels. No Flint code in `vllm-torchtpu` or `tpu-inference` JAX models.
+- `vllm-torchtpu` has NVFP4 quant and attention-sink kernels. Its v6e recipes (not CI-tested) list `v6e-1` for 1B–8B dense and put 30–35B MoE on `v6e-4`. Install docs assume Python 3.12 on a Cloud TPU VM; Colab untested.
+
+## 2026-12-05 — v6e-1 model shortlist (HF metadata + configs, nothing run)
+- `nvidia/Qwen3.6-35B-A3B-NVFP4`: 23.4 GB safetensors, Apache-2.0, 262K ctx, 30 linear + 10 full-attn layers; calculated fp8 KV 2.7 GB @262K. TorchTPU has NVFP4 MoE and Qwen3.5-family kernels (that arch), but this checkpoint on v6e-1 is untested; its recipes put 35B FP8 on v6e-4.
+- `Qwen3.8-27B` NVFP4: ~22-26 GB, fp8 KV 8.6 GB @262K: too tight at full ctx. `Qwen4-35B-A3B` NVFP4: 47 GB, no fit.
+- `Ternary-Bonsai-2.5-27B`: GGUF/MLX/ternary formats, no TPU kernel seen. `LFM2.5-24B-A2B`: 128K ctx, BF16 47.9 GB, arch not in TorchTPU validated list. Canary (nvidia): speech-to-text only.
+- Bird-logo self-improving model = **Ornith** (`ornith-ai`). `ornith-ai/Ornith-1.5-35B-A3B-NVFP4`: 23.4 GB, MIT, 262K ctx, same layer layout as Qwen3.6-35B-A3B (HF metadata/config; nothing run).
+- `ornith-ai/Ornith-1.5-9B-NVFP4`: 8.8 GB (BF16 19.3 GB), MIT, 262K ctx, 8 full-attn layers, calculated fp8 KV 4.3 GB @262K (HF metadata/config; nothing run). Suggested as first v6e-1 attempt, before the 35B (awaiting user OK).
