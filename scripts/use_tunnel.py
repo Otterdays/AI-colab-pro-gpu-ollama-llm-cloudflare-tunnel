@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Point local tools at the current Colab tunnel (URL changes every session).
 
-    python3 scripts/use_tunnel.py https://<rand>.trycloudflare.com [--ctx 122880]
+    python3 scripts/use_tunnel.py https://<rand>.trycloudflare.com [--ctx 122880] [--model qwen4]
 
 Updates:
   .env                              COLAB_OLLAMA_URL
@@ -22,7 +22,9 @@ import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-MODEL = "caveling-2-mini"
+MODEL = "caveling-2-mini"  # override with --model
+NAMES = {"caveling-2-mini": ("Caveling-2-Mini", "caveling"), "qwen4": ("Qwen4-35B-A3B", "qwen4"),
+         "glimmer": ("Muse Glimmer 1.5", "glimmer")}  # label, Hermes alias
 OPENCODE = Path.home() / ".config/opencode/opencode.json"
 
 
@@ -54,8 +56,7 @@ def set_env(url: str) -> None:
         out.append(l)
     if not done:
         out.insert(0, f"COLAB_OLLAMA_URL={url}")
-    if not any(l.startswith("COLAB_MODEL=") for l in out):
-        out.append(f"COLAB_MODEL={MODEL}")
+    out = [l for l in out if not l.startswith("COLAB_MODEL=")] + [f"COLAB_MODEL={MODEL}"]
     env.write_text("\n".join(out) + "\n")
     print(f".env -> {url}")
 
@@ -66,9 +67,9 @@ def set_opencode(url: str, ctx: int) -> None:
     backup(OPENCODE)
     cfg.setdefault("provider", {})["colab"] = {
         "npm": "@ai-sdk/openai-compatible",
-        "name": "Colab (Caveling)",
+        "name": "Colab",
         "options": {"baseURL": f"{url}/v1", "apiKey": "ollama", "timeout": False},
-        "models": {MODEL: {"name": "Caveling-2-Mini (Colab)", "tool_call": True, "reasoning": True,
+        "models": {MODEL: {"name": f"{NAMES.get(MODEL, (MODEL, MODEL))[0]} (Colab)", "tool_call": True, "reasoning": True,
                            "limit": {"context": ctx, "output": 32768}}},
     }
     OPENCODE.write_text(json.dumps(cfg, indent=2) + "\n")
@@ -85,18 +86,22 @@ def set_hermes(url: str, ctx: int) -> None:
     provider = {"api": f"{url}/v1", "api_key": "ollama", "transport": "openai_chat", "discover_models": False,
                 "models": {MODEL: {"context_length": ctx}}}
     alias = {"model": MODEL, "provider": "colab"}
-    for key, val in (("providers.colab", provider), ("model_aliases.caveling", alias)):
+    name = NAMES.get(MODEL, (MODEL, MODEL))[1]
+    for key, val in (("providers.colab", provider), (f"model_aliases.{name}", alias)):
         r = subprocess.run(["hermes", "config", "set", key, json.dumps(val)], capture_output=True, text=True)
         if r.returncode:
             sys.exit(f"hermes config set {key} failed: {r.stderr or r.stdout}")
-    print(f"Hermes provider colab -> {url}/v1 (alias 'caveling', ctx {ctx})")
+    print(f"Hermes provider colab -> {url}/v1 (alias '{name}', ctx {ctx})")
 
 
 def main() -> None:
     p = argparse.ArgumentParser()
     p.add_argument("url")
     p.add_argument("--ctx", type=int, help="context length to advertise (default: live num_ctx)")
+    p.add_argument("--model", help="model name served by the tunnel (default: caveling-2-mini)")
     a = p.parse_args()
+    global MODEL
+    MODEL = a.model or MODEL
     url = a.url.rstrip("/")
     if not re.match(r"^https://[a-z0-9-]+\.trycloudflare\.com$", url):
         sys.exit("Expected https://<rand>.trycloudflare.com")

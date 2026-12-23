@@ -161,9 +161,9 @@
       <td>Fast, but expensive. Use for short power sessions.</td>
     </tr>
     <tr>
-      <td><strong>G4</strong> (RTX PRO 6000)</td><td>96 GB GPU</td><td>unknown</td><td>~12–25 <span class="tag estimate">estimate</span></td>
-      <td>4-bit <code>NVFP4</code> (native)</td><td>up to 1M <span class="tag estimate">estimate</span></td><td>~100–150 tok/s <span class="tag estimate">estimate</span></td><td>~20–40 s <span class="tag estimate">estimate</span></td>
-      <td>The card Caveling was tuned on. Check the rate before a long session.</td>
+      <td><strong>G4</strong> (RTX PRO 6000)</td><td>96 GB GPU</td><td>12.35 <span class="tag">measured</span></td><td>~16</td>
+      <td>4-bit <code>NVFP4</code> (native)</td><td>1M <span class="tag">measured</span></td><td>~80–116 tok/s <span class="tag">measured</span></td><td>~45 s <span class="tag">measured</span></td>
+      <td>The card Caveling was tuned on. Burns units fast: delete the runtime when done.</td>
     </tr>
     <tr>
       <td><strong>H100</strong></td><td>80 GB GPU</td><td>—</td><td>—</td>
@@ -183,6 +183,9 @@
   </tbody>
 </table>
 </div>
+
+<h2>Also tried: Qwen4 on a T4</h2>
+<div class="card"><p class="small">Qwen4-35B-A3B, squeezed to 1-bit, runs on the cheap T4 with 262K context (measured December 5, 2026). Short replies come at ~46 tok/s. A fresh 108K-token prompt takes about 4 minutes to start, then types at ~17 tok/s. Only small checks of answer quality so far. Model name in your tools: <code>qwen4</code>.</p></div>
 
 <h2>How you actually use it</h2>
 <div class="flow card" style="margin-bottom:16px">
@@ -237,7 +240,7 @@ const DATA = [
   {n:"T4",        hours:92, hk:"m", read:10,   rk:"m", rl:"~10 min", tok:31,  tk:"m", vram:15,   model:11.6},
   {n:"L4",        hours:73, hk:"m", read:2.5,  rk:"e", rl:"~2–3 min", tok:50, tk:"m", vram:22.5, model:11.6},
   {n:"A100 80",   hours:15, hk:"e", read:0.75, rk:"e", rl:"~45 s",  tok:100, tk:"e", vram:80,   model:18.4},
-  {n:"G4",        hours:18, hk:"e", read:0.5,  rk:"e", rl:"~30 s",  tok:125, tk:"e", vram:96,   model:18.2},
+  {n:"G4",        hours:16, hk:"m", read:0.75, rk:"m", rl:"~45 s",  tok:116, tk:"m", vram:96,   model:18.2},
   {n:"TPU v5e-1", hours:68, hk:"x", read:null, rk:"x", tok:null, tk:"x", vram:16, model:null},
   {n:"TPU v6e-1", hours:49, hk:"x", read:null, rk:"x", tok:null, tk:"x", vram:32, model:null},
 ];

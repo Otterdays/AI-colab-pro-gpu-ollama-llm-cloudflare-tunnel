@@ -2,6 +2,13 @@
 
 Agent runbook. Canonical facts live here; README is a human overview. **Read `current-process.md` first** (live status, open decisions). Update it + this file when state or facts change. Append history to `docs/DISCOVERY.md`.
 
+## Working with the user (read first)
+- User is a "viber", not a coder. **Do the work yourself.** Drive Colab (browser tools), run scripts, edit files, deploy, benchmark, record results. Don't hand back command lists or "now you click X, run Y". Don't end turns asking what's next when the next step is obvious: just do it.
+- Only stop for what you truly can't do: reCAPTCHA Connect click (rule 1), sign-ins, or a real decision (spend, delete something unrecoverable). Ask once, short.
+- **Caveman skill, ultra intensity, always on.** Fewest words. Answer first. Plain talk, no jargon, no hype, no recap of what they just said. Like a chill friend, not a manual. Switch off only on "stop caveman" / "normal mode".
+- Value = time to a resolved result (speed + quality together), not units/hr alone. User prefers paying more units for a faster, denser, less frustrating setup.
+- Keep `current-process.md` updated yourself; mention it in one line, not a walkthrough.
+
 ## Goal
 Run an open-weight LLM on Colab Pro GPU/TPU → expose via Cloudflare Quick Tunnel → use from this Linux box (CLI + OpenAI-compatible API). Use case: game dev → **150K–300K context (250K sweet spot)** with fast prefill. User directs; agents do reading + work.
 
@@ -13,10 +20,19 @@ Run an open-weight LLM on Colab Pro GPU/TPU → expose via Cloudflare Quick Tunn
 | :-- | :-- | :-- | :-- | :-- |
 | T4 | 15,360 MiB | ~51 GB | ~2.17 (measured) | works, slow prompt eval |
 | L4 | 23,034 MiB | 53 GB | ~2.73 (measured) | **works** 2026-12-05 (got it via page reload + Connect); **Caveling IQ3_S 393K ctx** (Q4_K_M only 131K) |
-| A100 | 40/80 GB | — | ~10.5–15 (est) | untested |
-| G4 | 96 GB | — | unknown | untested; native NVFP4 |
+| A100 | 80 GB (81,920 MiB) | ~167 GB | **13.1 (measured)** | **works** 2026-12-19 (Colab gave it when G4 was requested); Qwen4 Q8 262K ctx + vision + MTP |
+| G4 | 97,887 MiB | ~177 GB | **12.35 (measured)** | **works** 2026-12-06; Caveling NVFP4 1M ctx; Qwen4 Q8 262K ctx |
 | TPU v5e-1 | 16 GB HBM | — | ~2.92 (est) | untested; `vllm-tpu`/JAX only (no Ollama/GGUF) |
 | TPU v6e-1 | 32 GB HBM (1,638 GB/s, 918 TFLOPs BF16) | — | ~4.08 (est) | **top value target** (~49 hrs, fast 200K prefill); `vllm-tpu`/JAX only |
+
+## Main setup: Muse Glimmer 1.5 (since 2026-12-20)
+- **Paste `notebooks/glimmer_cell.py` into a Colab cell and run it.** Prints `GLIMMER_URL`. Then `python3 scripts/use_tunnel.py <url> --model glimmer --ctx 262144`.
+- 4-bit QAT by default; `QUANT=q8 bash /content/colab_glimmer.sh` for 8-bit. 262,144 ctx, vision, up to 16 agents.
+- A100: ~118 tok/s solo, ~490 total with 16 agents, reads ~2,650 tok/s. Beats Qwen4 on Meta's coding scores (DeepSWE 74.1 vs 63.0).
+- Two llama-servers (solo :8081 with drafting, swarm :8082 without) behind the relay, which routes by load.
+- All tuning, failures and next ideas: **`docs/OPTIMIZATIONS.md`**. Add every new experiment there.
+- After editing `scripts/colab_glimmer.sh` or `scripts/keepalive_proxy.py`, run `python3 scripts/make_glimmer_cell.py`.
+- Colab fallback resets the notebook's GPU setting to what it gave you: reselect G4/A100 before each Connect.
 
 ## Models
 `.env`: `COLAB_MODEL=caveling-2-mini` = Ollama alias of the pulled source (`…GSQ-RCO-GGUF:IQ3_S` on T4 and L4). Runtime deletion wipes disk → every new runtime re-pulls. For the full 22-model prospective catalog (Nov–Dec 2026 releases/refreshes, benchmarks, sizes, and `v6e-1` + GPU test queues), see **`docs/MODELS.md`**.
@@ -30,13 +46,21 @@ Run an open-weight LLM on Colab Pro GPU/TPU → expose via Cloudflare Quick Tunn
 | `inkling-2-mini:latest` (library, IQ4_NL) | 19 GB | L4 | 100% GPU, 42 tok/s decode, 4K ctx | previous; >T4 VRAM |
 | `hf.co/unsloth/Inkling-2-Mini-GGUF:UD-Q3_K_XL` | 13.3 GB | T4 | empty chat replies (stop-token bug, pre-fix) | retired |
 
+**Qwen4 1-bit on T4 (2026-12-05):** `unsloth/Qwen4-35B-A3B-GGUF` UD-IQ1_M in llama.cpp, 262,144 ctx. Decode 46 tok/s short / 17 at 108K; fresh 108K prompt 246 s (441 tok/s). Quality only spot-checked. Setup (Colab): build `llama-server` with `-DGGML_CUDA=ON`; run with `-a qwen4 -c 262144 -ngl 999 -np 1 -fa on -ctk q8_0 -ctv q8_0 --lazy-mode on --fit off --jinja --port 8081`; **add `--spec-type draft-mtp -md mtp-Qwen4-35B-A3B-Q8_0.gguf -ngld 999 --spec-draft-n-max 3`** (repo `MTP/`; G4 decode 143 → 202–220 tok/s) and **add `--mmproj mmproj-F16.gguf`** (same HF repo) or any image in a chat makes every request fail with "image input is not supported" (clients show "stream ended without finish_reason"); relay with `UPSTREAM_PORT=8081`; cloudflared `--http-host-header 127.0.0.1:8081`. No Ollama `/api/*`; pass `use_tunnel.py <url> --model qwen4 --ctx 262144`. Accepts `reasoning_effort` low/high/xhigh only (Hermes needs `agent.reasoning_overrides.qwen4`).
+
+**G4 (2026-12-06, details `docs/DISCOVERY.md` §9):**
+| Ref | Ctx | Prefill @~250K | Decode short / ~250K |
+| :-- | :-- | :-- | :-- |
+| `caveling-2-mini-GGUF:NVFP4` (Ollama) | 1,048,576 @100% GPU | 1,434 tok/s (180 s) | 116 / 80 tok/s |
+| Qwen4-35B-A3B UD-Q8_K_XL (llama.cpp, 62.3 GB, 2 shards) | 262,144 | 7,139 tok/s (35 s) | 135 / 79 tok/s |
+
 **Not run:**
 | Ref | Size | Note |
 | :-- | :-- | :-- |
 | `…caveling-2-mini-GGUF:NVFP4` / `:NVFP4-attnQ8` | 18.2 / 17.6 GB | NVFP4 native on Blackwell (G4); attnQ8 = no-BF16 variant for pre-Ampere |
 | `…caveling-2-mini-GSQ-RCO-GGUF:IQ3_XXS` / `Q2_K_XL` / `IQ2_S` | 10.9 / 10.1 / 9.3 GB | smaller, lower quality |
 | `caveman-so/caveling-2-mini` safetensors | 20.2 GB | vLLM/Transformers; LoopCD (coding boost) only there |
-| Qwen4-35B-A3B | — | alt; Q4_K_M + `--lazy-mode auto` in llama.cpp, or FP8 vLLM on A100-80/G4 |
+| Qwen4-35B-A3B Q4 / FP8 | — | alt; Q4_K_M + `--lazy-mode auto` in llama.cpp, or FP8 vLLM on A100-80/G4 (1-bit run on T4: see below) |
 
 Caveling = attention-only fine-tune of Inkling-2-Mini (26.4B/~3.4B active looped MoE, 1M native ctx, text+vision+tools); ~40% fewer reasoning tokens, same accuracy (model card). KV cache tiny (4 of 24 layers global attn, rest 1K sliding) ≈ 7 KB/token at q8_0.
 
@@ -70,13 +94,17 @@ python3 -u /content/colab_bootstrap.py --source hf.co/caveman-so/caveling-2-mini
 Local:
 ```bash
 python3 scripts/use_tunnel.py <url>           # new tunnel → .env + OpenCode (colab/caveling-2-mini; T3 Code via OpenCode) + Hermes (alias caveling)
-python3 scripts/chat.py --ping                 # tunnel, models, loaded ctx, %GPU
+python3 scripts/chat.py --ping                 # tunnel, models, loaded ctx, %GPU (Ollama); also works with llama-server
 python3 scripts/chat.py --prompt "…"           # one-shot, streamed
 python3 scripts/chat.py --think --effort 0.99  # show reasoning; effort 0.0–0.99 (default 0.9)
 ```
 OpenAI API: base `$COLAB_OLLAMA_URL/v1`, any key, model `caveling-2-mini` (ctx baked into alias).
 
 ## Files
+- `docs/OPTIMIZATIONS.md`: every speed experiment, what won, what failed, what to try.
+- `notebooks/glimmer_cell.py`: generated one-paste Colab cell (relay + setup). Do not edit by hand.
+- `scripts/colab_glimmer.sh`: Glimmer setup and all server flags. `scripts/make_glimmer_cell.py` packs it.
+- `scripts/colab_sweep.py`: runs on the VM, compares server configs. `scripts/swarm_bench.py`: solo/swarm speed through the tunnel. `scripts/bench.py`: prefill, decode, needle recall.
 - `current-process.md`: live status, options, next steps.
 - `scripts/colab_bootstrap.py`: one-shot Colab setup (install, Ollama env, pull, ctx probe, alias, relay, tunnel).
 - `scripts/keepalive_proxy.py`: stdlib relay :11435 → :11434.

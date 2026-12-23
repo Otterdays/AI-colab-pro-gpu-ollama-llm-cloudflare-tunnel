@@ -97,3 +97,65 @@ The runtime came up as a **Tesla T4** (15,360 MiB, ~51 GB RAM, ~2.17 units/hr) b
 - `Ternary-Bonsai-2.5-27B`: GGUF/MLX/ternary formats, no TPU kernel seen. `LFM2.5-24B-A2B`: 128K ctx, BF16 47.9 GB, arch not in TorchTPU validated list. Canary (nvidia): speech-to-text only.
 - Bird-logo self-improving model = **Ornith** (`ornith-ai`). `ornith-ai/Ornith-1.5-35B-A3B-NVFP4`: 23.4 GB, MIT, 262K ctx, same layer layout as Qwen3.6-35B-A3B (HF metadata/config; nothing run).
 - `ornith-ai/Ornith-1.5-9B-NVFP4`: 8.8 GB (BF16 19.3 GB), MIT, 262K ctx, 8 full-attn layers, calculated fp8 KV 4.3 GB @262K (HF metadata/config; nothing run). Suggested as first v6e-1 attempt, before the 35B (awaiting user OK).
+
+## 8. Qwen4-35B-A3B 1-bit on T4 (2026-12-05)
+- T4 High-RAM (L4 was requested). llama.cpp built with CUDA in a notebook cell (~21 min incl. downloads). `unsloth/Qwen4-35B-A3B-GGUF` UD-IQ1_M: 10.8 GB weights + 11.5 GB Engram shard.
+- `llama-server -m <shard1> -a qwen4 -c 262144 -ngl 999 -np 1 -fa on -ctk q8_0 -ctv q8_0 --lazy-mode on --fit off --jinja --port 8081` loaded at 262,144 on the first try. GPU memory use not read.
+- In Colab: decode 51.3 tok/s (short); 28.3K prompt prefill 710 tok/s, decode 35.1, needle correct.
+- Over tunnel: first token 0.7 s, decode 46.1 tok/s; small Luau function correct (45.5). 108K needle test: first token 246 s (total 248.7 s), prefill 441 tok/s, decode 16.7 tok/s, both answers correct.
+- Relay: `UPSTREAM_PORT=8081`; cloudflared `--http-host-header 127.0.0.1:8081`. First tunnel attempt hit Cloudflare 429; a retry worked.
+- llama-server has no Ollama `/api/*` → `chat.py` got a `/v1` path.
+- Hermes "empty stream": it sent `reasoning_effort: "medium"`; the Qwen4 template allows only low/high/xhigh (400, wrapped in a 200 by the relay). Fix: `agent.reasoning_overrides.qwen4: "low"` in `~/.hermes/config.yaml`.
+
+## 9. G4 (RTX PRO 6000 Blackwell) — 2026-12-06
+- 97,887 MiB VRAM, 176.9 GB RAM. Burn **12.35 units/hr** (Resources panel; 189.47 units left at start).
+- Ollama 0.40.21, `caveling-2-mini-GGUF:NVFP4` (17.3 GiB): **num_ctx 1,048,576 @100% GPU** (25.65 GB loaded).
+- `scripts/bench.py` over tunnel:
+
+| Prompt tokens | Prefill tok/s | Decode tok/s | TTFT s | Needle |
+| :-- | :-- | :-- | :-- | :-- |
+| 4,907 | 4,771 | 116 | 5.8 | PASS |
+| 54,338 | 3,591–3,607 | 109 | 15.6 | PASS |
+| 127,619 | 2,328 | 96 | 55.6 | PASS |
+| 256,190 | 1,434 | 80 | 179.8 | PASS |
+
+- A first run's 200K step hit the local 590 s timeout while the Colab page lost its connection; rerun passed. Cause not established.
+- Coding check (JS weighted pathfinding): 1,955 tok in 17 s at 121 tok/s; **500/500** random grids correct, 500x500 in 362 ms.
+- Raw (un-aliased) source gave a MISS/empty reply and loads at 262,144 ctx by default: expected (rule 6).
+- Q4_K_M not run on G4.
+
+### Qwen4-35B-A3B on G4 (same session)
+- `unsloth/Qwen4-35B-A3B-GGUF` **UD-Q8_K_XL** (2 shards, 62.3 GB), llama.cpp built on Colab, `-c 262144 -np 1 -ctk/-ctv q8_0 --fit off`. VRAM after load 41,663 / 97,887 MiB.
+
+| Prompt tokens | Prefill tok/s | Decode tok/s | TTFT s | Needle |
+| :-- | :-- | :-- | :-- | :-- |
+| 6,767 | 6,348 | 135 | 1.3 | PASS |
+| 75,369 | 8,347 | 113 | 9.4 | PASS |
+| 176,722 | 7,602 | 90 | 23.8 | PASS |
+| 247,847 | 7,139 | 79 | 35.2 | PASS |
+
+- Same pathfinding task: 9,752 tok (mostly reasoning) at 141 tok/s, ~71 s; **500/500**, 500x500 in 54 ms (Caveling: ~17 s, 500/500, 362 ms). One task only: not a quality verdict.
+- Max ctx above 262,144 not probed.
+- Setup snags: the Q8 file is sharded; Colab UI stuck "Connecting" for ~10 min after a disconnect, fixed by Runtime → Interrupt execution (kills the tunnel).
+- 2026-12-06 ~22:50: OpenCode failed with "stream ended without finish_reason". llama.log: HTTP 500 "image input is not supported" (server started without mmproj). Restarted llama-server with `--mmproj mmproj-F16.gguf` (same tunnel URL); VRAM 42,771 MiB.
+- 2026-12-06 ~23:05: MTP draft enabled (`--spec-type draft-mtp`, n-max 3) with mmproj. Same two code prompts, temp 0, effort low, short context: 143.6/143.3 -> 219.7/201.4 tok/s; draft acceptance 547/843 and 418/750. VRAM 47,049 MiB. Image test still passes. Output lengths differed between runs; long-context speed not remeasured.
+
+## 2026-12-10 — Qwen4-35B-A3B update check
+- Qwen updated only the MTP module (2026-12-07; main weights unchanged per model card). unsloth GGUFs and `MTP/mtp-*` files updated the same day; unsloth benchmark (B200, UD-Q4_K_XL): separate Q8 MTP 1.34x -> 1.63x. unsloth added DFlash2 drafter GGUFs 2026-12-09 (not tried).
+- Added a "ONE-CLICK QWEN4 (G4)" cell to the Colab notebook (writes relay, downloads, builds, serves with mmproj + MTP, tunnel). Not run yet.
+
+## 10. A100-80GB, Qwen4 UD-Q8_K_XL + updated MTP (2026-12-19)
+- Asked for G4, Colab fell back twice (T4 on 12-10, L4 first today), then gave an A100 80GB. 13.1 units/hr, 149.95 left. Setup (one notebook cell) ~17 min incl. 62 GB download + llama.cpp build.
+- llama-server with `--mmproj` + `--spec-type draft-mtp -md mtp-...Q8_0.gguf --spec-draft-n-max 3`, 262,144 ctx. VRAM used 45.0 / 80 GB.
+- Speed test (temp 0, effort low, 2 code prompts): 162 / 149 tok/s (draft acceptance 84% / 71%). G4 with the old MTP on the same prompts: 202-220.
+- bench.py: 6,769 tok prefill 3,646 t/s, decode 109; 75K prefill 3,677, decode 115; 177K prefill 3,339, decode 90; 248K prefill 3,129 (82 s), decode 93. Needles PASS. G4 (old MTP): 248K prefill 7,139 t/s (35 s).
+- A100 is ~2.2x slower at reading and ~25% slower at writing than G4, at about the same unit burn.
+
+## 11. A100 tuning (2026-12-19)
+- Added `-b 4096 -ub 2048` (same quality, only chunking). Prefill: 6.8K tok 3,646 -> 5,032 t/s; 75K 3,677 -> 5,241; 177K 3,339 -> 4,621; 248K 3,129 -> 4,265 (82 s -> 61 s). Decode unchanged (~112 short / 90 at 248K). Needles PASS.
+- MTP `--spec-draft-n-max` 5 vs 3: no change (161.6/148.3 vs 160.3/148.0 tok/s). Decode is memory-bandwidth bound; no free win left.
+
+## 12. Muse Glimmer 1.5 on A100 (2026-12-19/20)
+- H100 checked: still locked on Pro. G4 requested, Colab gave an A100.
+- Glimmer 1.5 (30B dense, released 2026-12-18) replaced Qwen4 as the main model. Final: 4-bit QAT, two llama-servers, ~118 tok/s solo, ~490 total at 16 agents.
+- Full results: `docs/OPTIMIZATIONS.md`.

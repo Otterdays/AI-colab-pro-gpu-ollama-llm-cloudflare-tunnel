@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Zero-dependency CLI client for chatting with your Colab-tunneled Ollama LLM.
+"""Zero-dependency CLI client for your Colab-tunneled LLM (Ollama or llama.cpp's llama-server).
 
 Replies are streamed. Cloudflare Quick Tunnels drop any request that sends nothing
 back for ~100 s (HTTP 524), which a non-streamed reasoning model easily exceeds.
@@ -67,7 +67,44 @@ def format_stats(resp: dict) -> str:
     return " | ".join(parts)
 
 
+def is_ollama(base_url: str) -> bool:
+    """llama-server has no /api/* routes, only the OpenAI-compatible /v1/*."""
+    try:
+        request_json(f"{base_url}/api/tags", timeout=30)
+        return True
+    except RuntimeError as exc:
+        if "HTTP 404" in str(exc):
+            return False
+        raise
+
+
+def openai_chunks(resp):
+    """Turn a /v1/chat/completions SSE stream into Ollama-shaped chunks."""
+    for raw in resp:
+        line = raw.decode("utf-8").strip()
+        if line.startswith("{"):  # relay passes upstream errors through as bare JSON
+            yield json.loads(line)
+        if not line.startswith("data:") or line.endswith("[DONE]"):
+            continue
+        data = json.loads(line[5:])
+        if "error" in data:
+            yield data
+        delta = (data.get("choices") or [{}])[0].get("delta", {})
+        chunk = {"message": {"thinking": delta.get("reasoning_content"), "content": delta.get("content")}}
+        t = data.get("timings")
+        if t:
+            chunk.update(done=True, eval_count=t["predicted_n"], eval_duration=t["predicted_ms"] * 1e6,
+                         prompt_eval_count=t["prompt_n"], prompt_eval_duration=t["prompt_ms"] * 1e6)
+        yield chunk
+
+
 def ping(base_url: str) -> int:
+    if not is_ollama(base_url):
+        models = request_json(f"{base_url}/v1/models", timeout=30).get("data", [])
+        print(f"Connected to {base_url} (llama-server)")
+        for m in models:
+            print(f"  - {m.get('id')}  context={(m.get('meta') or {}).get('n_ctx', '?')}")
+        return 0
     tags = request_json(f"{base_url}/api/tags", timeout=30)
     models = tags.get("models", [])
     print(f"Connected to {base_url}")
@@ -97,6 +134,8 @@ def run_chat(
     if system:
         messages.append({"role": "system", "content": system})
 
+    ollama = is_ollama(base_url)
+
     def send_turn(user_text: str) -> None:
         messages.append({"role": "user", "content": user_text})
         payload: dict = {"model": model, "messages": messages, "stream": True}
@@ -107,11 +146,10 @@ def run_chat(
         in_thinking = False
         print()
         # No read timeout per chunk beyond 15 min: model load + long reasoning.
-        with _open(f"{base_url}/api/chat", payload, timeout=900) as resp:
-            for raw in resp:
-                if not raw.strip():
-                    continue
-                chunk = json.loads(raw)
+        route = "/api/chat" if ollama else "/v1/chat/completions"
+        with _open(f"{base_url}{route}", payload, timeout=900) as resp:
+            chunks = (json.loads(r) for r in resp if r.strip()) if ollama else openai_chunks(resp)
+            for chunk in chunks:
                 if "error" in chunk:
                     raise RuntimeError(chunk["error"])
                 msg = chunk.get("message", {})
