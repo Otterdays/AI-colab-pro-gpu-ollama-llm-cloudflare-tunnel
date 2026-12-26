@@ -22,7 +22,7 @@ Real settings = temp 1.0, `xhigh` thinking, 800-token answers.
 ## What worked
 | # | Change | Before → after | Why |
 | :-- | :-- | :-- | :-- |
-| 1 | **A100 prefill patch** (llama.cpp [PR 35247](https://github.com/ggml-org/llama.cpp/pull/35247), 3 lines in `ggml-cuda/mmq.cu`) | reading 40K: 1,476 → 2,837 tok/s (8-bit) | stock picks a slow kernel for big batches on A100 only. Not merged upstream as of 2026-12-19; check before patching |
+| 1 | **A100 prefill patch** (llama.cpp [PR 35247](https://github.com/ggml-org/llama.cpp/pull/35247), 3 lines in `ggml-cuda/mmq.cu`) | reading 40K: 1,476 → 2,837 tok/s (8-bit) | stock picks a slow kernel for big batches on A100 only. **Merged upstream 2026-12-23**; our cell still pins b13526 and patches it |
 | 2 | **DFlash-2 draft model** (`--spec-type draft-dflash -md …`) | 42 → 145+ tok/s (8-bit, temp 0) | guesses several tokens, big model checks them |
 | 3 | **Draft length 7 + `--spec-draft-sampling probabilistic`** | 8-bit, real settings: ~69 (15, p-min 0.3) → 90 tok/s | long drafts win only at temp 0; at temp 1 most guesses get rejected |
 | 4 | **`ngram-mod` drafting on top** (match 24, min 24, max 64) | reprinting a file: 162 → 327 tok/s (temp 0) | copies text already in context; great for code edits |
@@ -68,10 +68,28 @@ Temp 1.0, `xhigh`, 8-bit: 7 prob+bs 90.3, 5 prob+bs 90.7, 4 prob+bs 86.9, 15 pro
 - `pkill -f keepalive_proxy.py` inside a shell kills that shell. Anchor it: `pkill -f "^python3 keepalive_proxy.py"`.
 - Colab page can show a cell as queued forever. Reload the page; the VM and tunnel survive.
 
+## Research 2026-12-26: next engines (nothing run by us yet)
+Target GPU: **G4** (RTX PRO 6000). Compare with our A100: 118 solo, ~155-216 at 4, 388 at 8, 490 at 16; reads ~2,650 tok/s. Always re-test at temp 1.0, `xhigh`.
+
+| Try | What others measured | Conditions / risk |
+| :-- | :-- | :-- |
+| 1. Current cell on G4 | [Colab G4: 172 tok/s, peak 207](https://github.com/thehenrylabsdev/muse-glimmer-1.5-benchmark), llama.cpp Q4_K + DFlash | temp not stated. Baseline, ~no effort |
+| 2. [LeanSonic](https://github.com/tjm8874/LeanSonic) v3.11.0 (prebuilt, OpenAI-style server, Blackwell only) | RTX PRO 5000 (weaker than G4): 329 solo, 536 at 4, 1,489 at 16; reads 9,743 at 16K, 5,665 at 128K | author's own test, **temp 0**, short answers. 13 stars, one author, 128K default ctx, needs driver 595+ and CUDA 13 NVRTC. Image input, tool calls and temp-1 speed unconfirmed |
+| 3. [vLLM + NVFP4 + DFlash-2](https://huggingface.co/willyb23/Muse-Glimmer-1.5-30B-RTX-5090-vLLM) | RTX 5090, **temp 1**: 193 / 198 / 188 / 179 at 128 / 8K / 32K / 128K input; 4 agents 517-521, 8 agents 675-692; reads 5,400-8,600 | closest to our settings, 262K ctx, tools tested. Needs a build after 2026-12-21: v0.36.0 cannot load the NVFP4 files ([issue 77942](https://github.com/vllm-project/vllm/issues/77942)) |
+| 4. [SGLang fork](https://github.com/SSHdotCodes/muse-glimmer-1.5-sm120) | RTX PRO 6000: 423 low / 343 high effort solo | custom kernels, author's own numbers, temp not stated |
+| 5. [muse-inference](https://github.com/meta-models/muse-inference) rc7 (pip) | A100 219 (Meta, short prompt); RTX PRO 5000 192 (temp 0) | works on A100 too. Needs CUDA 13.2 driver; default ctx 131K |
+
+- **A100 patch is merged** ([PR 35247](https://github.com/ggml-org/llama.cpp/pull/35247), 2026-12-23): move the cell to a newer build and drop the 12 min background build.
+- **Tool-call fix merged** ([PR 35283](https://github.com/ggml-org/llama.cpp/pull/35283), 2026-12-21): same upgrade. Test long prompts after: [issue 35476](https://github.com/ggml-org/llama.cpp/issues/35476) reports CUDA crashes with the drafter on b13714 (Windows, 74K+ prompts).
+- Draft length 7 is a real sweet spot: checking 8 rows costs 28.6 ms, 9-16 rows cost 32 ms ([RTX 4080 data](https://github.com/ggml-org/llama.cpp/issues/34109)).
+- **Paper to watch:** Zero Entropy drafting ([arXiv 2612.25280](https://arxiv.org/abs/2612.25280)) targets temp 1.0. [nvblink](https://github.com/jbellis/nvblink) reports accepted length 5.17 → 6.05 on Glimmer (+17%) with no quality change. Not in the engines above.
+- Effort: Meta's Glimmer **1.0** data shows `high` uses ~28% fewer tokens than `xhigh` with the same SWE-Bench score. Not published for 1.5.
+- No better drafter than Meta's was found.
+
 ## To try next
-0. **First next session: fix the 3-4 agent dip** (user runs up to 4 agents, 8 at most). Now 154-216 total at 4 because agents split across two engines. Draft length 3 gave 250 total at 4 in one sweep, vs 166 with 7. Run `scripts/colab_tune_agents.py` on the VM (~10 min, Glimmer offline), then set `DRAFT` and `SOLO_MAX` defaults in `colab_glimmer.sh`.
+0. **If staying on llama.cpp: fix the 3-4 agent dip** (user runs up to 4 agents, 8 at most). Now 154-216 total at 4 because agents split across two engines. Draft length 3 gave 250 total at 4 in one sweep, vs 166 with 7. Run `scripts/colab_tune_agents.py` on the VM (~10 min, Glimmer offline), then set `DRAFT` and `SOLO_MAX` defaults in `colab_glimmer.sh`.
 1. **Not yet tested: a fresh VM boot, a G4, and an L4** with this cell (logic is there; L4 gets one server, 262K ctx shared).
 2. G4: `NVFP4` GGUF (native on Blackwell). The A100 patch does not apply there.
 3. Save the patched `libggml-cuda.so` somewhere permanent to skip the 12 min background build.
-4. vLLM or SGLang for swarms (Meta's NVFP4/INT4 weights): built for batching, may beat 594.
-5. Re-check llama.cpp: PR 35247 merge, PR 35154 (separate cache type for sliding layers), per-request speculative settings, issue 35260 (draft acceptance past 2K tokens).
+4. Other engines: see "Research 2026-12-26" above.
+5. llama.cpp: PR 35154 (separate cache type for sliding layers) still open on 2026-12-26; re-check it and per-request speculative settings. Issue 35260 (drafts past 2K tokens) is closed: not a bug, the drafter only sees the last 2,048 tokens, so it only hurts when copying older text.

@@ -159,3 +159,8 @@ The runtime came up as a **Tesla T4** (15,360 MiB, ~51 GB RAM, ~2.17 units/hr) b
 - H100 checked: still locked on Pro. G4 requested, Colab gave an A100.
 - Glimmer 1.5 (30B dense, released 2026-12-18) replaced Qwen4 as the main model. Final: 4-bit QAT, two llama-servers, ~118 tok/s solo, ~490 total at 16 agents.
 - Full results: `docs/OPTIMIZATIONS.md`.
+
+## 13. Faster engines for Glimmer 1.5 (2026-12-26, research only, nothing run)
+- H100 still locked on Pro; notebook set to G4, not connected.
+- llama.cpp merged the A100 prefill patch (PR 35247) and a Glimmer tool-call fix (PR 35283).
+- Published results on Blackwell cards: LeanSonic 329 tok/s solo (temp 0, RTX PRO 5000), vLLM 179-198 solo at temp 1 (RTX 5090), our style of setup 172 on a Colab G4. Sources and caveats: `docs/OPTIMIZATIONS.md`.

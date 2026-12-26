@@ -31,6 +31,7 @@ Run an open-weight LLM on Colab Pro GPU/TPU → expose via Cloudflare Quick Tunn
 - A100: ~118 tok/s solo, ~490 total with 16 agents, reads ~2,650 tok/s. Beats Qwen4 on Meta's coding scores (DeepSWE 74.1 vs 63.0).
 - Two llama-servers (solo :8081 with drafting, swarm :8082 without) behind the relay, which routes by load.
 - All tuning, failures and next ideas: **`docs/OPTIMIZATIONS.md`**. Add every new experiment there.
+- **Next (researched 2026-12-26, not run):** on a G4, compare the current cell, LeanSonic and vLLM NVFP4. Others report 2-3x our solo speed.
 - After editing `scripts/colab_glimmer.sh` or `scripts/keepalive_proxy.py`, run `python3 scripts/make_glimmer_cell.py`.
 - Colab fallback resets the notebook's GPU setting to what it gave you: reselect G4/A100 before each Connect.
 

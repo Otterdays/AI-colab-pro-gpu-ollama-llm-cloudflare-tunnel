@@ -1,16 +1,19 @@
 # current-process.md
 
 Live state. Update on every change. Facts/rules → `AGENTS.md`. History → `docs/DISCOVERY.md`.
-**Updated:** 2026-12-20
+**Updated:** 2026-12-26
 
 ## State
-- **No runtime running.** A100 deleted 2026-12-20 ~01:40 at user request; ~85 units left. Setup was Muse Glimmer 1.5 4-bit, two engines, 262K ctx, 16 agents max (user runs 1-4, up to 8).
+- **2026-12-26: research done, nothing running.** Notebook set to **G4** (not connected). H100 still locked.
+- **Next session order (G4):** current cell as baseline → LeanSonic → vLLM NVFP4. Table and links: "Research 2026-12-26" in `docs/OPTIMIZATIONS.md`. If Colab gives an A100: newer llama.cpp + muse-inference instead.
+- Last run: A100, deleted 2026-12-20 ~01:40 at user request; ~85 units left. Setup was Muse Glimmer 1.5 4-bit, two engines, 262K ctx, 16 agents max (user runs 1-4, up to 8).
 - URL in `.env` is dead. Notebook cell 1 is one version behind: paste `notebooks/glimmer_cell.py` again before running.
 - OpenCode (`colab/glimmer`), T3 Code (through OpenCode) and Hermes (`glimmer`) were wired to the old URL; rerun `use_tunnel.py` with the new one.
 - User picked 4-bit for speed: Glimmer does volume and iteration, cloud models fix bugs and do the heavy work.
 - Rebuild on any new runtime: `notebooks/glimmer_cell.py`. Numbers and next ideas: `docs/OPTIMIZATIONS.md`.
-- **Next session, first:** run `scripts/colab_tune_agents.py` to speed up 1-4 agents (see "To try next" in `docs/OPTIMIZATIONS.md`). Was ready on 2026-12-20, but the user was working.
+- If staying on llama.cpp: run `scripts/colab_tune_agents.py` to speed up 1-4 agents (see "To try next" in `docs/OPTIMIZATIONS.md`). Was ready on 2026-12-20, but the user was working.
 - Not yet tested: this cell on a fresh VM, G4 or L4.
+- Cell update due: newer llama.cpp (A100 patch and tool-call fix are merged), then drop the background patch build.
 
 ## Options
 | Option | Units/hr | Blocker / note |
