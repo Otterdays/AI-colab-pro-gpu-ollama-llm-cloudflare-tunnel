@@ -76,7 +76,8 @@ Target GPU: **G4** (RTX PRO 6000). Compare with our A100: 118 solo, ~155-216 at 
 | 1. Current cell on G4 | [Colab G4: 172 tok/s, peak 207](https://github.com/thehenrylabsdev/muse-glimmer-1.5-benchmark), llama.cpp Q4_K + DFlash | temp not stated. Baseline, ~no effort |
 | 2. [LeanSonic](https://github.com/tjm8874/LeanSonic) v3.11.0 (prebuilt, OpenAI-style server, Blackwell only) | RTX PRO 5000 (weaker than G4): 329 solo, 536 at 4, 1,489 at 16; reads 9,743 at 16K, 5,665 at 128K | author's own test, **temp 0**, short answers. 13 stars, one author, 128K default ctx, needs driver 595+ and CUDA 13 NVRTC. Image input, tool calls and temp-1 speed unconfirmed |
 | 3. [vLLM + NVFP4 + DFlash-2](https://huggingface.co/willyb23/Muse-Glimmer-1.5-30B-RTX-5090-vLLM) | RTX 5090, **temp 1**: 193 / 198 / 188 / 179 at 128 / 8K / 32K / 128K input; 4 agents 517-521, 8 agents 675-692; reads 5,400-8,600 | closest to our settings, 262K ctx, tools tested. Needs a build after 2026-12-21: v0.36.0 cannot load the NVFP4 files ([issue 77942](https://github.com/vllm-project/vllm/issues/77942)) |
-| 4. [SGLang fork](https://github.com/SSHdotCodes/muse-glimmer-1.5-sm120) | RTX PRO 6000: 423 low / 343 high effort solo | custom kernels, author's own numbers, temp not stated |
+| 4. [SGLang fork](https://github.com/SSHdotCodes/muse-glimmer-1.5-sm120) | RTX PRO 6000: **170 on code at temp 1, high effort**; 273 at temp 0, low effort; 343-423 only on its easy benchmark prompt. Reads 13,788 at 64K, 12,382 at 128K | author's own numbers. Vision and tools tested. Needs a pinned SGLang checkout, patches, PyTorch 2.15 + CUDA 13.4 |
+| 4b. [nvblink](https://github.com/jbellis/nvblink) | has Zero Entropy drafting for temp 1.0 (accepted length 5.17 → 6.05); no solo tok/s published | C++/CUDA build, OpenAI-style server, CUDA 13.5, license unclear |
 | 5. [muse-inference](https://github.com/meta-models/muse-inference) rc7 (pip) | A100 219 (Meta, short prompt); RTX PRO 5000 192 (temp 0) | works on A100 too. Needs CUDA 13.2 driver; default ctx 131K |
 
 - **A100 patch is merged** ([PR 35247](https://github.com/ggml-org/llama.cpp/pull/35247), 2026-12-23): move the cell to a newer build and drop the 12 min background build.
@@ -84,7 +85,8 @@ Target GPU: **G4** (RTX PRO 6000). Compare with our A100: 118 solo, ~155-216 at 
 - Draft length 7 is a real sweet spot: checking 8 rows costs 28.6 ms, 9-16 rows cost 32 ms ([RTX 4080 data](https://github.com/ggml-org/llama.cpp/issues/34109)).
 - **Paper to watch:** Zero Entropy drafting ([arXiv 2612.25280](https://arxiv.org/abs/2612.25280)) targets temp 1.0. [nvblink](https://github.com/jbellis/nvblink) reports accepted length 5.17 → 6.05 on Glimmer (+17%) with no quality change. Not in the engines above.
 - Effort: Meta's Glimmer **1.0** data shows `high` uses ~28% fewer tokens than `xhigh` with the same SWE-Bench score. Not published for 1.5.
-- No better drafter than Meta's was found.
+- No better drafter than Meta's was found. Meta's model files are unchanged since release (checked 2026-12-26); no newer Glimmer exists.
+- **Goal now: one agent, as fast as possible.** At temp 1 with high effort, every published solo result on this class of card lands at 170-200 tok/s. Going past that needs lower temperature, lower effort, or better drafting.
 
 ## To try next
 0. **If staying on llama.cpp: fix the 3-4 agent dip** (user runs up to 4 agents, 8 at most). Now 154-216 total at 4 because agents split across two engines. Draft length 3 gave 250 total at 4 in one sweep, vs 166 with 7. Run `scripts/colab_tune_agents.py` on the VM (~10 min, Glimmer offline), then set `DRAFT` and `SOLO_MAX` defaults in `colab_glimmer.sh`.
