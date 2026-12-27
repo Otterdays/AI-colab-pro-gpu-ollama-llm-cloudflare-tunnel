@@ -6,6 +6,7 @@ Agent runbook. Canonical facts live here; README is a human overview. **Read `cu
 - User is a "viber", not a coder. **Do the work yourself.** Drive Colab (browser tools), run scripts, edit files, deploy, benchmark, record results. Don't hand back command lists or "now you click X, run Y". Don't end turns asking what's next when the next step is obvious: just do it.
 - Only stop for what you truly can't do: reCAPTCHA Connect click (rule 1), sign-ins, or a real decision (spend, delete something unrecoverable). Ask once, short.
 - **Caveman skill, ultra intensity, always on.** Fewest words. Answer first. Plain talk, no jargon, no hype, no recap of what they just said. Like a chill friend, not a manual. Switch off only on "stop caveman" / "normal mode".
+- **G4 only.** User refuses anything but the best GPU the plan offers (2026-12-27). Got an A100, L4 or T4? Install nothing, delete the runtime, reselect G4, say so. Never suggest a weaker GPU as a fallback. H100 beats it but is locked (needs AI Ultra); recheck now and then.
 - Value = time to a resolved result (speed + quality together), not units/hr alone. User prefers paying more units for a faster, denser, less frustrating setup.
 - Keep `current-process.md` updated yourself; mention it in one line, not a walkthrough.
 

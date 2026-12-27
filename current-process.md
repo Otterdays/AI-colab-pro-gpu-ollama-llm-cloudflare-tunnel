@@ -4,9 +4,10 @@ Live state. Update on every change. Facts/rules → `AGENTS.md`. History → `do
 **Updated:** 2026-12-26
 
 ## State
-- **2026-12-26: research done, nothing running.** Notebook set to **G4** (not connected). H100 still locked.
+- **Nothing running. G4 only** (user rule, 2026-12-27). G4 requests on 2026-12-26 (two) and 2026-12-27 (one) all came back as A100 (one checked: 40 GB); all deleted, no benchmarks finished. Notebook is set to G4. H100 still locked.
+- `scripts/solo_race.py` is ready: races engines with one agent, then a temperature/effort grid.
 - **Goal: max speed for ONE agent** (user, 2026-12-26). Swarm tuning is on hold.
-- **Next session order (G4):** current cell as baseline → LeanSonic → vLLM NVFP4 → nvblink. On the winner, test temp 1.0 / 0.6 / 0.3 and effort high / medium / low. Table and links: "Research 2026-12-26" in `docs/OPTIMIZATIONS.md`. If Colab gives an A100: newer llama.cpp + muse-inference instead.
+- **Next session order (G4):** current cell as baseline → LeanSonic → vLLM NVFP4 → nvblink. On the winner, test temp 1.0 / 0.6 / 0.3 and effort high / medium / low. Table and links: "Research 2026-12-26" in `docs/OPTIMIZATIONS.md`.
 - Last run: A100, deleted 2026-12-20 ~01:40 at user request; ~85 units left. Setup was Muse Glimmer 1.5 4-bit, two engines, 262K ctx, 16 agents max (user runs 1-4, up to 8).
 - URL in `.env` is dead. Notebook cell 1 is one version behind: paste `notebooks/glimmer_cell.py` again before running.
 - OpenCode (`colab/glimmer`), T3 Code (through OpenCode) and Hermes (`glimmer`) were wired to the old URL; rerun `use_tunnel.py` with the new one.

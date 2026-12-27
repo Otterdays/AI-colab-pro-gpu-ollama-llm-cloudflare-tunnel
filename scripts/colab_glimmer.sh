@@ -11,6 +11,8 @@ HF=https://huggingface.co/unsloth/Muse-Glimmer-1.5-30B-GGUF/resolve/main
 GH=https://github.com/ggml-org/llama.cpp/releases/download/$REL
 GPU=$(nvidia-smi --query-gpu=name --format=csv,noheader | head -1)
 VRAM=$(nvidia-smi --query-gpu=memory.total --format=csv,noheader,nounits | head -1)
+# G4 only (user rule, 2026-12-27). ANY_GPU=1 overrides, only if the user asks for it.
+case "$GPU" in *"RTX PRO 6000"*) ;; *) [ "${ANY_GPU:-0}" = 1 ] || { echo "WRONG_GPU: got $GPU, need a G4 (RTX PRO 6000). Nothing installed. Delete this runtime."; exit 1; };; esac
 [ "$VRAM" -ge 22000 ] || { echo "GPU too small: $GPU"; exit 1; }
 if [ "$VRAM" -ge 70000 ]; then Q=${QUANT:-q4}; SWARM=16; KV=f16; else Q=q4; SWARM=0; KV=q8_0; fi
 if [ "$Q" = q8 ]; then M=Muse-Glimmer-1.5-30B-Q8_0.gguf; D=dflash/dflash-Muse-Glimmer-1.5-30B-Q8_0.gguf
